@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Theo dõi tiến độ học tập & Kiểm tra trực tuyến</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>Hệ thống Theo dõi Tiến độ & Kiểm tra Trực tuyến</h1>
+        <p class="subtitle">Nhập Họ tên & Lớp -> Học đủ 100% bài -> Mở bài kiểm tra -> Xuất báo cáo</p>
+      </div>
+      <div class="header-actions">
+        <span id="activeStudentBadge" class="active-student-pill">Chưa nhập thông tin học sinh</span>
+        <button id="changeStudentBtn" class="btn btn-outline" type="button">Đổi / Nhập học sinh</button>
+        <button id="resetDemoBtn" class="btn btn-outline" type="button">Đặt lại dữ liệu</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- BƯỚC 1: FORM ĐIỀN THÔNG TIN HỌC SINH -->
+    <section id="studentInfoSection" class="card info-card">
+      <div class="section-head">
+        <h2>Bước 1: Nhập thông tin học sinh để mở khóa môn học</h2>
+        <p class="muted">Vui lòng điền đầy đủ Họ và tên và Lớp trước khi xem môn học và danh sách bài học.</p>
+      </div>
+
+      <form id="studentForm" class="student-form">
+        <div class="field">
+          <label for="studentNameInput">Họ và tên học sinh *</label>
+          <input
+            id="studentNameInput"
+            type="text"
+            placeholder="Ví dụ: Nguyễn Văn An"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="studentClassInput">Lớp *</label>
+          <input
+            id="studentClassInput"
+            type="text"
+            placeholder="Ví dụ: THU1K18"
+            required
+          />
+        </div>
+        <div class="field-btn">
+          <button type="submit" class="btn btn-primary">Xác nhận & Mở khóa môn học</button>
+        </div>
+      </form>
+
+      <div id="studentFormError" class="error-text hidden"></div>
+    </section>
+
+    <!-- KHU VỰC CHÍNH (CHỈ MỞ KHI ĐÃ CÓ HỌ TÊN & LỚP) -->
+    <div id="learningWorkspace" class="hidden">
+      <section class="card overall-card">
+        <div class="overall-header">
+          <div>
+            <strong id="subjectTitleText">Môn học: Tin học & Mạng máy tính</strong>
+            <span id="overallPercentText" class="badge">0%</span>
+            <p id="currentStudentSummary" class="muted"></p>
+          </div>
+          <div class="nav-tabs" role="tablist">
+            <button class="tab-btn active" data-tab="lessonsTab" type="button">1. Danh sách bài học</button>
+            <button class="tab-btn" data-tab="reportTab" type="button">2. Báo cáo & Xuất file</button>
+          </div>
+        </div>
+        <div class="progress-track lg">
+          <div id="overallProgressBar" class="progress-fill" style="width: 0%;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 1: MÔN HỌC & DANH SÁCH BÀI HỌC -->
+      <section id="lessonsTab" class="tab-panel active">
+        <div class="subject-banner card">
+          <div>
+            <h2 id="subjectHeading">Môn: Mạng máy tính & Tin học ứng dụng</h2>
+            <p class="muted">Hoàn thành 100% các bước của từng bài để bài kiểm tra tương ứng hiện ra.</p>
+          </div>
+          <div id="subjectParticipationBox" class="participation-box"></div>
+        </div>
+
+        <div id="lessonList" class="lesson-grid"></div>
+      </section>
+
+      <!-- TAB 2: BÁO CÁO & THỐNG KÊ -->
+      <section id="reportTab" class="tab-panel">
+        <div class="report-toolbar">
+          <h2>Báo cáo tiến độ & Kết quả học tập</h2>
+          <div class="toolbar-actions">
+            <select id="reportStudentSelect" class="select-control"></select>
+            <button id="exportSingleStudentBtn" class="btn btn-primary" type="button">
+              Xuất báo cáo học sinh này
+            </button>
+            <button id="exportAllCsvBtn" class="btn btn-outline" type="button">
+              Xuất toàn bộ (CSV/Excel)
+            </button>
+          </div>
+        </div>
+
+        <div id="singleStudentReportCard" class="card single-report-card"></div>
+
+        <div class="stats-summary" id="statsSummary"></div>
+
+        <div class="card chart-card">
+          <h3>Biểu đồ phổ điểm kiểm tra (thang 10)</h3>
+          <canvas id="scoreChart" height="105"></canvas>
+        </div>
+
+        <div class="card table-wrap">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Học sinh</th>
+                <th>Lớp</th>
+                <th>Bài học</th>
+                <th>Tiến độ</th>
+                <th>Bài kiểm tra</th>
+                <th>Điểm gần nhất</th>
+                <th>Điểm cao nhất</th>
+                <th>Số lần làm</th>
+                <th>Báo cáo riêng</th>
+              </tr>
+            </thead>
+            <tbody id="reportTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL LÀM BÀI KIỂM TRA -->
+  <div id="quizModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 id="quizTitle">Bài kiểm tra</h3>
+          <p id="quizMeta" class="muted"></p>
+        </div>
+        <div id="quizTimer" class="timer-pill">03:00</div>
+      </div>
+      <form id="quizForm" class="quiz-body"></form>
+      <div class="modal-footer">
+        <button id="closeQuizBtn" class="btn btn-outline" type="button">Đóng</button>
+        <button id="submitQuizBtn" class="btn btn-primary" type="button">Nộp bài & Tự chấm điểm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js
