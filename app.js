@@ -1,27 +1,20 @@
-// ==========================================
-// CẤU HÌNH KẾT NỐI GOOGLE SHEETS (TÙY CHỌN)
-// Dán URL Web App của Google Apps Script vào đây khi muốn lưu tập trung
-// ==========================================
-const GOOGLE_APPS_SCRIPT_URL = "";
+const STORAGE_KEY = "lms_student_flow_v2";
 
-const STORAGE_KEY = "lms_tracker_data_v1";
-
-const STUDENTS = [
-  "HS01 - Nguyễn Minh Anh",
-  "HS02 - Trần Gia Huy",
-  "HS03 - Lê Bảo Ngọc"
-];
+const SUBJECT_INFO = {
+  code: "TIN-NET",
+  name: "Mạng máy tính & Tin học ứng dụng"
+};
 
 const COURSES = [
   {
     id: "bai-1",
     title: "Bài 1: Mạng LAN cơ bản",
-    description: "Làm quen thiết bị Switch, cáp xoắn đôi, mô hình kết nối nội bộ và ôn tập tài liệu.",
-    notebookUrl: "https://notebooklm.google.com/", // Thay bằng link NotebookLM riêng của Bài 1
+    description: "Làm quen thiết bị Switch, cáp xoắn đôi RJ45, kết nối nội bộ và ôn tập tài liệu.",
+    notebookUrl: "https://notebooklm.google.com/",
     durationSec: 180,
     steps: [
       { id: "s1", label: "Đọc tài liệu & xem sơ đồ kết nối LAN" },
-      { id: "s2", label: "Tra cứu & hỏi đáp khái niệm trên NotebookLM" },
+      { id: "s2", label: "Hỏi đáp khái niệm cùng NotebookLM" },
       { id: "s3", label: "Hoàn thành phiếu tự đánh giá kiến thức LAN" }
     ],
     quiz: [
@@ -36,11 +29,11 @@ const COURSES = [
         answer: 1
       },
       {
-        q: "Ưu điểm chính của NotebookLM khi tự học bài này là gì?",
+        q: "Khi nào bài kiểm tra của bài học này xuất hiện?",
         options: [
-          "Tự động cấp phát địa chỉ IP cho máy tính",
-          "Hỏi đáp bám sát nguồn tài liệu bài học được nạp vào",
-          "Thay thế hoàn toàn bảng điểm của lớp"
+          "Ngay khi vừa mở trang web",
+          "Khi tiến độ bài học đạt 100%",
+          "Sau khi xuất file báo cáo"
         ],
         answer: 1
       }
@@ -49,17 +42,17 @@ const COURSES = [
   {
     id: "bai-2",
     title: "Bài 2: Chia mạng con IPv4",
-    description: "Nắm cấu trúc địa chỉ IPv4, Subnet Mask, tính số host khả dụng và luyện tập chia subnet.",
-    notebookUrl: "https://notebooklm.google.com/", // Thay bằng link NotebookLM riêng của Bài 2
+    description: "Nắm cấu trúc địa chỉ IPv4, Subnet Mask, tính số host khả dụng và luyện chia subnet.",
+    notebookUrl: "https://notebooklm.google.com/",
     durationSec: 240,
     steps: [
       { id: "s1", label: "Học cấu trúc địa chỉ IPv4 và Subnet Mask" },
-      { id: "s2", label: "Luyện ví dụ chia subnet cùng NotebookLM" },
-      { id: "s3", label: "Tự kiểm tra cách xác định Network ID & Broadcast" }
+      { id: "s2", label: "Luyện bài tập chia subnet trên NotebookLM" },
+      { id: "s3", label: "Kiểm tra lại cách xác định Network ID & Broadcast" }
     ],
     quiz: [
       {
-        q: "Địa chỉ IPv4 phiên bản chuẩn gồm bao nhiêu bit?",
+        q: "Địa chỉ IPv4 chuẩn gồm bao nhiêu bit?",
         options: ["16 bit", "32 bit", "64 bit", "128 bit"],
         answer: 1
       },
@@ -77,37 +70,57 @@ const COURSES = [
   }
 ];
 
-function createDefaultState() {
-  const records = {};
-  STUDENTS.forEach((student, sIdx) => {
-    records[student] = {};
-    COURSES.forEach((course, cIdx) => {
-      const completedSteps = [];
-      // Tạo dữ liệu mẫu ban đầu để xem biểu đồ & bảng báo cáo ngay
-      if (sIdx === 0 && cIdx === 0) {
-        completedSteps.push("s1", "s2", "s3");
-      } else if (sIdx === 0 && cIdx === 1) {
-        completedSteps.push("s1", "s2");
-      } else if (sIdx === 1 && cIdx === 0) {
-        completedSteps.push("s1", "s2", "s3");
-      }
+function makeStudentKey(name, className) {
+  return `${name.trim().toLowerCase()}__${className.trim().toLowerCase()}`;
+}
 
-      const isComplete = completedSteps.length === course.steps.length;
-      const hasInitialScore = isComplete && sIdx === 0 && cIdx === 0;
-
-      records[student][course.id] = {
-        completedSteps,
-        lastScore: hasInitialScore ? 8.5 : null,
-        bestScore: hasInitialScore ? 8.5 : null,
-        attempts: hasInitialScore ? 1 : 0,
-        updatedAt: new Date().toISOString()
-      };
-    });
+function createEmptyStudentRecord(name, className) {
+  const lessons = {};
+  COURSES.forEach((course) => {
+    lessons[course.id] = {
+      joined: false,
+      completedSteps: [],
+      lastScore: null,
+      bestScore: null,
+      attempts: 0,
+      updatedAt: null
+    };
   });
 
   return {
-    currentStudent: STUDENTS[0],
-    records
+    key: makeStudentKey(name, className),
+    name: name.trim(),
+    className: className.trim(),
+    joinedAt: new Date().toISOString(),
+    lessons
+  };
+}
+
+function createDefaultState() {
+  const s1 = createEmptyStudentRecord("Nguyễn Minh Anh", "THU1K18");
+  s1.lessons["bai-1"].joined = true;
+  s1.lessons["bai-1"].completedSteps = ["s1", "s2", "s3"];
+  s1.lessons["bai-1"].lastScore = 9.0;
+  s1.lessons["bai-1"].bestScore = 9.0;
+  s1.lessons["bai-1"].attempts = 1;
+  s1.lessons["bai-1"].updatedAt = new Date().toISOString();
+
+  s1.lessons["bai-2"].joined = true;
+  s1.lessons["bai-2"].completedSteps = ["s1", "s2"];
+  s1.lessons["bai-2"].updatedAt = new Date().toISOString();
+
+  const s2 = createEmptyStudentRecord("Trần Gia Huy", "THU1K18");
+  s2.lessons["bai-1"].joined = true;
+  s2.lessons["bai-1"].completedSteps = ["s1"];
+  s2.lessons["bai-1"].updatedAt = new Date().toISOString();
+
+  return {
+    activeStudentKey: null,
+    selectedReportStudentKey: s1.key,
+    students: {
+      [s1.key]: s1,
+      [s2.key]: s2
+    }
   };
 }
 
@@ -131,60 +144,125 @@ let timerInterval = null;
 let remainingSeconds = 0;
 let scoreChartInstance = null;
 
-// Gửi dữ liệu tới Google Apps Script nếu đã cấu hình URL
-async function syncToGoogleSheets(payload) {
-  if (!GOOGLE_APPS_SCRIPT_URL) {
-    return { ok: false, reason: "Chưa cấu hình GOOGLE_APPS_SCRIPT_URL trong app.js" };
-  }
-  try {
-    await fetch(GOOGLE_APPS_SCRIPT_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, reason: err.message };
-  }
+function getActiveStudent() {
+  if (!state.activeStudentKey) return null;
+  return state.students[state.activeStudentKey] || null;
 }
 
-function getLessonProgress(student, course) {
-  const rec = state.records[student]?.[course.id] || { completedSteps: [] };
+function getAllStudentsList() {
+  return Object.values(state.students);
+}
+
+function getLessonProgress(studentRecord, course) {
+  const rec = studentRecord?.lessons?.[course.id] || {
+    joined: false,
+    completedSteps: [],
+    lastScore: null,
+    bestScore: null,
+    attempts: 0
+  };
   const total = course.steps.length;
   const done = rec.completedSteps.filter((id) => course.steps.some((s) => s.id === id)).length;
   const percent = total === 0 ? 100 : Math.round((done / total) * 100);
-  return { done, total, percent, isComplete: percent === 100, rec };
+  const isComplete = percent === 100;
+  return { done, total, percent, isComplete, rec };
 }
 
-function getOverallProgress(student) {
-  if (!COURSES.length) return 0;
-  const sum = COURSES.reduce((acc, c) => acc + getLessonProgress(student, c).percent, 0);
+function getOverallProgress(studentRecord) {
+  if (!studentRecord || !COURSES.length) return 0;
+  const sum = COURSES.reduce((acc, c) => acc + getLessonProgress(studentRecord, c).percent, 0);
   return Math.round(sum / COURSES.length);
 }
 
-function renderStudentSelector() {
-  const select = document.getElementById("studentSelect");
-  select.innerHTML = STUDENTS.map(
-    (s) => `<option value="${s}" ${s === state.currentStudent ? "selected" : ""}>${s}</option>`
-  ).join("");
+function getSubjectParticipationStats() {
+  const allStudents = getAllStudentsList();
+  const totalStudents = allStudents.length;
+
+  const participatedStudents = allStudents.filter((st) =>
+    COURSES.some((c) => {
+      const rec = st.lessons?.[c.id];
+      return Boolean(rec && (rec.joined || (rec.completedSteps && rec.completedSteps.length > 0)));
+    })
+  ).length;
+
+  const completedAllStudents = allStudents.filter((st) =>
+    COURSES.every((c) => getLessonProgress(st, c).isComplete)
+  ).length;
+
+  const participationRate = totalStudents
+    ? Math.round((participatedStudents / totalStudents) * 100)
+    : 0;
+
+  return {
+    totalStudents,
+    participatedStudents,
+    participationRate,
+    completedAllStudents
+  };
 }
 
-function renderOverallProgress() {
-  const overall = getOverallProgress(state.currentStudent);
+function getLessonParticipationStats(course) {
+  const allStudents = getAllStudentsList();
+  const totalStudents = allStudents.length;
+  const joinedCount = allStudents.filter((st) => {
+    const rec = st.lessons?.[course.id];
+    return Boolean(rec && (rec.joined || (rec.completedSteps && rec.completedSteps.length > 0)));
+  }).length;
+  const completedCount = allStudents.filter(
+    (st) => getLessonProgress(st, course).isComplete
+  ).length;
+  const rate = totalStudents ? Math.round((joinedCount / totalStudents) * 100) : 0;
+  return { totalStudents, joinedCount, completedCount, rate };
+}
+
+function renderHeaderAndGate() {
+  const student = getActiveStudent();
+  const badge = document.getElementById("activeStudentBadge");
+  const infoSection = document.getElementById("studentInfoSection");
+  const workspace = document.getElementById("learningWorkspace");
+
+  if (!student) {
+    badge.textContent = "Chưa nhập thông tin học sinh";
+    infoSection.classList.remove("hidden");
+    workspace.classList.add("hidden");
+    return;
+  }
+
+  badge.textContent = `${student.name} - Lớp ${student.className}`;
+  infoSection.classList.add("hidden");
+  workspace.classList.remove("hidden");
+
+  document.getElementById("currentStudentSummary").textContent =
+    `Đang học: ${student.name} | Lớp: ${student.className}`;
+}
+
+function renderOverallAndSubjectBanner() {
+  const student = getActiveStudent();
+  const overall = getOverallProgress(student);
   document.getElementById("overallPercentText").textContent = `${overall}%`;
   document.getElementById("overallProgressBar").style.width = `${overall}%`;
+
+  const pStats = getSubjectParticipationStats();
+  document.getElementById("subjectTitleText").textContent = `Môn: ${SUBJECT_INFO.name}`;
+  document.getElementById("subjectHeading").textContent = `Môn: ${SUBJECT_INFO.name}`;
+  document.getElementById("subjectParticipationBox").innerHTML = `
+    <div><strong>Tham gia môn học:</strong> ${pStats.participatedStudents}/${pStats.totalStudents} học sinh (${pStats.participationRate}%)</div>
+    <div class="muted">Hoàn thành 100% toàn bộ bài: <strong>${pStats.completedAllStudents}/${pStats.totalStudents}</strong> học sinh</div>
+  `;
 }
 
 function renderLessons() {
-  const container = document.getElementById("lessonList");
-  const student = state.currentStudent;
+  const student = getActiveStudent();
+  if (!student) return;
 
+  const container = document.getElementById("lessonList");
   container.innerHTML = COURSES.map((course) => {
     const { percent, isComplete, rec } = getLessonProgress(student, course);
+    const lStats = getLessonParticipationStats(course);
+
     const statusBadge = isComplete
-      ? `<span class="status-pill status-unlocked">Đã mở khóa kiểm tra</span>`
-      : `<span class="status-pill status-locked">Chưa đạt 100%</span>`;
+      ? `<span class="status-pill status-unlocked">Đã đạt 100%</span>`
+      : `<span class="status-pill status-locked">Đang học (${percent}%)</span>`;
 
     const stepsHtml = course.steps
       .map((step) => {
@@ -203,25 +281,51 @@ function renderLessons() {
       })
       .join("");
 
-    const scoreNote =
-      rec.bestScore !== null && rec.bestScore !== undefined
-        ? `<p class="muted">Điểm cao nhất: <strong>${rec.bestScore}/10</strong> (${rec.attempts} lần làm)</p>`
-        : `<p class="muted">Chưa có điểm kiểm tra</p>`;
+    const scoreInfo =
+      rec.lastScore !== null && rec.lastScore !== undefined
+        ? `<p class="muted">Điểm gần nhất: <strong>${rec.lastScore}/10</strong> | Cao nhất: <strong>${rec.bestScore}/10</strong> (${rec.attempts} lần làm)</p>`
+        : `<p class="muted">Chưa làm bài kiểm tra</p>`;
+
+    const quizSectionHtml = isComplete
+      ? `
+        <div class="quiz-unlock-box">
+          <strong>Bài kiểm tra đã mở ra!</strong>
+          <p class="muted">Bạn đã hoàn thành 100% nội dung bài học. Bấm nút bên dưới để làm bài.</p>
+          <div style="margin-top: 8px;">
+            <button
+              class="btn btn-primary start-quiz-btn"
+              type="button"
+              data-course-id="${course.id}"
+            >
+              Làm bài kiểm tra (${course.quiz.length} câu)
+            </button>
+          </div>
+        </div>
+      `
+      : `
+        <div class="quiz-lock-note">
+          Bài kiểm tra sẽ hiện ra sau khi bạn hoàn thành đủ <strong>100%</strong> các mục của bài học này.
+        </div>
+      `;
 
     return `
-      <article class="lesson-card">
+      <article class="lesson-card card">
         <div>
           <div class="lesson-top">
             <div>
-              <h2>${course.title}</h2>
+              <h3>${course.title}</h3>
               <p class="muted">${course.description}</p>
             </div>
             ${statusBadge}
           </div>
 
+          <div class="lesson-meta-bar">
+            Đã tham gia học bài này: <strong>${lStats.joinedCount}/${lStats.totalStudents}</strong> học sinh (<strong>${lStats.rate}%</strong>)
+          </div>
+
           <div style="margin-top: 12px;">
             <div style="display:flex; justify-content:space-between; font-size:0.88rem; margin-bottom:4px;">
-              <span>Tiến độ bài học</span>
+              <span>Tiến độ hoàn thành bài</span>
               <strong>${percent}%</strong>
             </div>
             <div class="progress-track">
@@ -230,7 +334,8 @@ function renderLessons() {
           </div>
 
           <ul class="step-list">${stepsHtml}</ul>
-          ${scoreNote}
+          ${quizSectionHtml}
+          <div style="margin-top: 8px;">${scoreInfo}</div>
         </div>
 
         <div class="card-actions">
@@ -242,48 +347,183 @@ function renderLessons() {
           >
             Ôn tập với NotebookLM
           </a>
-          <button
-            class="btn btn-primary start-quiz-btn"
-            type="button"
-            data-course-id="${course.id}"
-            ${isComplete ? "" : "disabled"}
-          >
-            ${isComplete ? "Làm bài kiểm tra" : "Cần đạt 100% để mở khóa"}
-          </button>
         </div>
       </article>
     `;
   }).join("");
 }
 
-function renderReport() {
-  const rows = [];
-  let totalPairs = 0;
-  let completed100Count = 0;
-  const scores = [];
+function buildStudentReportText(studentRecord) {
+  const overall = getOverallProgress(studentRecord);
+  const lines = [
+    "BÁO CÁO KẾT QUẢ HỌC TẬP CÁ NHÂN",
+    "----------------------------------------",
+    `Môn học: ${SUBJECT_INFO.name}`,
+    `Họ và tên: ${studentRecord.name}`,
+    `Lớp: ${studentRecord.className}`,
+    `Tiến độ tổng toàn khóa: ${overall}%`,
+    `Ngày xuất báo cáo: ${new Date().toLocaleString("vi-VN")}`,
+    "",
+    "CHI TIẾT TỪNG BÀI HỌC:"
+  ];
 
-  STUDENTS.forEach((student) => {
+  COURSES.forEach((course, idx) => {
+    const { percent, isComplete, rec } = getLessonProgress(studentRecord, course);
+    const quizStatus = isComplete ? "Đã mở khóa" : "Chưa mở khóa (chưa đạt 100%)";
+    const lastScoreText = rec.lastScore !== null && rec.lastScore !== undefined ? `${rec.lastScore}/10` : "Chưa có";
+    const bestScoreText = rec.bestScore !== null && rec.bestScore !== undefined ? `${rec.bestScore}/10` : "Chưa có";
+
+    lines.push(
+      `${idx + 1}. ${course.title}`,
+      `   - Tiến độ hoàn thành: ${percent}%`,
+      `   - Trạng thái bài kiểm tra: ${quizStatus}`,
+      `   - Điểm gần nhất: ${lastScoreText} | Điểm cao nhất: ${bestScoreText} | Số lần làm: ${rec.attempts || 0}`
+    );
+  });
+
+  return lines.join("\n");
+}
+
+function exportSingleStudentReport(studentKey) {
+  const studentRecord = state.students[studentKey];
+  if (!studentRecord) return;
+
+  const content = buildStudentReportText(studentRecord);
+  const safeName = `${studentRecord.name}_${studentRecord.className}`
+    .toLowerCase()
+    .replace(/[^a-z0-9àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ_-]+/gi, "_");
+
+  const blob = new Blob(["\uFEFF" + content], { type: "text/plain;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `bao-cao-${safeName}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportAllCsv() {
+  const headers = [
+    "Ho va ten",
+    "Lop",
+    "Mon hoc",
+    "Bai hoc",
+    "Tien do (%)",
+    "Trang thai kiem tra",
+    "Diem gan nhat",
+    "Diem cao nhat",
+    "So lan lam"
+  ];
+  const lines = [headers.join(",")];
+
+  getAllStudentsList().forEach((st) => {
+    COURSES.forEach((course) => {
+      const { percent, isComplete, rec } = getLessonProgress(st, course);
+      const row = [
+        st.name,
+        st.className,
+        SUBJECT_INFO.name,
+        course.title,
+        percent,
+        isComplete ? "Da mo khoa" : "Chua mo khoa",
+        rec.lastScore ?? "",
+        rec.bestScore ?? "",
+        rec.attempts || 0
+      ].map((val) => `"${String(val).replaceAll('"', '""')}"`);
+      lines.push(row.join(","));
+    });
+  });
+
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], {
+    type: "text/csv;charset=utf-8;"
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "bao-cao-tong-hop-lop.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function renderReport() {
+  const allStudents = getAllStudentsList();
+  const select = document.getElementById("reportStudentSelect");
+
+  if (!state.selectedReportStudentKey || !state.students[state.selectedReportStudentKey]) {
+    state.selectedReportStudentKey = state.activeStudentKey || allStudents[0]?.key || null;
+  }
+
+  select.innerHTML = allStudents
+    .map(
+      (st) =>
+        `<option value="${st.key}" ${st.key === state.selectedReportStudentKey ? "selected" : ""}>${st.name} (${st.className})</option>`
+    )
+    .join("");
+
+  const selectedStudent = state.students[state.selectedReportStudentKey];
+  const singleCard = document.getElementById("singleStudentReportCard");
+
+  if (selectedStudent) {
+    const overall = getOverallProgress(selectedStudent);
+    const itemsHtml = COURSES.map((course) => {
+      const { percent, isComplete, rec } = getLessonProgress(selectedStudent, course);
+      const scoreText =
+        rec.lastScore !== null && rec.lastScore !== undefined
+          ? `Điểm gần nhất: <strong>${rec.lastScore}/10</strong> (Cao nhất: <strong>${rec.bestScore}/10</strong>, ${rec.attempts} lần)`
+          : "Chưa làm kiểm tra";
+      return `
+        <li>
+          <strong>${course.title}:</strong> ${percent}% —
+          ${isComplete ? "Đã mở khóa kiểm tra" : "Chưa đạt 100%"} — ${scoreText}
+        </li>
+      `;
+    }).join("");
+
+    singleCard.innerHTML = `
+      <h3>Phiếu thống kê cá nhân: ${selectedStudent.name} — Lớp ${selectedStudent.className} (Tổng tiến độ: ${overall}%)</h3>
+      <ul class="single-lesson-list">${itemsHtml}</ul>
+    `;
+  } else {
+    singleCard.innerHTML = `<p class="muted">Chưa có dữ liệu học sinh.</p>`;
+  }
+
+  const rows = [];
+  const scores = [];
+  let totalPairs = 0;
+  let completed100Pairs = 0;
+
+  allStudents.forEach((st) => {
     COURSES.forEach((course) => {
       totalPairs++;
-      const { percent, isComplete, rec } = getLessonProgress(student, course);
-      if (isComplete) completed100Count++;
+      const { percent, isComplete, rec } = getLessonProgress(st, course);
+      if (isComplete) completed100Pairs++;
       if (rec.lastScore !== null && rec.lastScore !== undefined) {
         scores.push(Number(rec.lastScore));
       }
 
       rows.push(`
         <tr>
-          <td>${student}</td>
+          <td><strong>${st.name}</strong></td>
+          <td>${st.className}</td>
           <td>${course.title}</td>
           <td><strong>${percent}%</strong></td>
           <td>
             <span class="status-pill ${isComplete ? "status-unlocked" : "status-locked"}">
-              ${isComplete ? "Đã mở khóa" : "Đang khóa"}
+              ${isComplete ? "Đã mở" : "Khóa"}
             </span>
           </td>
           <td>${rec.lastScore !== null && rec.lastScore !== undefined ? `${rec.lastScore}/10` : "-"}</td>
           <td>${rec.bestScore !== null && rec.bestScore !== undefined ? `${rec.bestScore}/10` : "-"}</td>
           <td>${rec.attempts || 0}</td>
+          <td>
+            <button
+              class="btn btn-outline btn-sm export-row-student-btn"
+              type="button"
+              data-student-key="${st.key}"
+            >
+              Xuất file
+            </button>
+          </td>
         </tr>
       `);
     });
@@ -291,22 +531,23 @@ function renderReport() {
 
   document.getElementById("reportTableBody").innerHTML = rows.join("");
 
+  const pStats = getSubjectParticipationStats();
   const avgScore = scores.length
     ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)
     : "0.00";
-  const rate100 = totalPairs ? Math.round((completed100Count / totalPairs) * 100) : 0;
+  const completionRate = totalPairs ? Math.round((completed100Pairs / totalPairs) * 100) : 0;
 
   document.getElementById("statsSummary").innerHTML = `
     <div class="stat-box">
-      <div class="label">Tỷ lệ hoàn thành 100% bài</div>
-      <div class="value">${rate100}% (${completed100Count}/${totalPairs})</div>
+      <div class="label">Học sinh tham gia môn</div>
+      <div class="value">${pStats.participatedStudents}/${pStats.totalStudents} (${pStats.participationRate}%)</div>
     </div>
     <div class="stat-box">
-      <div class="label">Số lượt đã có điểm</div>
-      <div class="value">${scores.length}</div>
+      <div class="label">Tỷ lệ hoàn thành 100% lượt bài</div>
+      <div class="value">${completionRate}% (${completed100Pairs}/${totalPairs})</div>
     </div>
     <div class="stat-box">
-      <div class="label">Điểm trung bình gần nhất</div>
+      <div class="label">Điểm trung bình các bài đã làm</div>
       <div class="value">${avgScore} / 10</div>
     </div>
   `;
@@ -315,7 +556,7 @@ function renderReport() {
 }
 
 function renderScoreChart(scores) {
-  const buckets = [0, 0, 0, 0]; // <5, 5-6.9, 7-8.4, >=8.5
+  const buckets = [0, 0, 0, 0];
   scores.forEach((s) => {
     if (s < 5) buckets[0]++;
     else if (s < 7) buckets[1]++;
@@ -357,17 +598,22 @@ function formatTime(sec) {
 }
 
 function openQuiz(courseId) {
+  const student = getActiveStudent();
   const course = COURSES.find((c) => c.id === courseId);
-  if (!course) return;
-  const { isComplete } = getLessonProgress(state.currentStudent, course);
-  if (!isComplete) return;
+  if (!student || !course) return;
+
+  const { isComplete } = getLessonProgress(student, course);
+  if (!isComplete) {
+    alert("Bạn cần hoàn thành 100% nội dung bài học trước khi làm bài kiểm tra.");
+    return;
+  }
 
   activeQuizCourse = course;
   remainingSeconds = course.durationSec || 180;
 
   document.getElementById("quizTitle").textContent = `Kiểm tra: ${course.title}`;
   document.getElementById("quizMeta").textContent =
-    `Học sinh: ${state.currentStudent} • ${course.quiz.length} câu hỏi`;
+    `Học sinh: ${student.name} - Lớp ${student.className} • ${course.quiz.length} câu hỏi`;
   document.getElementById("quizTimer").textContent = formatTime(remainingSeconds);
 
   document.getElementById("quizForm").innerHTML = course.quiz
@@ -409,8 +655,11 @@ function closeQuiz() {
   document.getElementById("quizModal").classList.add("hidden");
 }
 
-async function submitQuiz() {
+function submitQuiz() {
   if (!activeQuizCourse) return;
+  const student = getActiveStudent();
+  if (!student) return;
+
   const course = activeQuizCourse;
   const totalQ = course.quiz.length;
   let correctCount = 0;
@@ -423,91 +672,76 @@ async function submitQuiz() {
   });
 
   const score = Number(((correctCount / totalQ) * 10).toFixed(1));
-  const student = state.currentStudent;
-  const rec = state.records[student][course.id];
+  const rec = student.lessons[course.id];
 
+  rec.joined = true;
   rec.lastScore = score;
-  rec.bestScore = rec.bestScore === null || rec.bestScore === undefined
-    ? score
-    : Math.max(Number(rec.bestScore), score);
+  rec.bestScore =
+    rec.bestScore === null || rec.bestScore === undefined
+      ? score
+      : Math.max(Number(rec.bestScore), score);
   rec.attempts = (rec.attempts || 0) + 1;
   rec.updatedAt = new Date().toISOString();
 
+  state.selectedReportStudentKey = student.key;
   saveState();
   closeQuiz();
   renderAll();
 
-  alert(`Bạn đạt ${score}/10 điểm (${correctCount}/${totalQ} câu đúng).`);
-
-  await syncToGoogleSheets({
-    student,
-    courseId: course.id,
-    courseTitle: course.title,
-    progressPercent: 100,
-    score,
-    bestScore: rec.bestScore,
-    attempts: rec.attempts,
-    updatedAt: rec.updatedAt
-  });
-}
-
-function exportCsv() {
-  const headers = [
-    "Hoc sinh",
-    "Bai hoc",
-    "Tien do (%)",
-    "Trang thai kiem tra",
-    "Diem gan nhat",
-    "Diem cao nhat",
-    "So lan lam"
-  ];
-  const lines = [headers.join(",")];
-
-  STUDENTS.forEach((student) => {
-    COURSES.forEach((course) => {
-      const { percent, isComplete, rec } = getLessonProgress(student, course);
-      const row = [
-        student,
-        course.title,
-        percent,
-        isComplete ? "Da mo khoa" : "Chua mo khoa",
-        rec.lastScore ?? "",
-        rec.bestScore ?? "",
-        rec.attempts || 0
-      ].map((val) => `"${String(val).replaceAll('"', '""')}"`);
-      lines.push(row.join(","));
-    });
-  });
-
-  // Thêm BOM để Excel mở tiếng Việt không lỗi font
-  const blob = new Blob(["\uFEFF" + lines.join("\n")], {
-    type: "text/csv;charset=utf-8;"
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "bao-cao-tien-do-hoc-tap.csv";
-  a.click();
-  URL.revokeObjectURL(url);
+  alert(
+    `Kết quả của ${student.name} (Lớp ${student.className}): ${score}/10 điểm (${correctCount}/${totalQ} câu đúng).`
+  );
 }
 
 function renderAll() {
-  renderStudentSelector();
-  renderOverallProgress();
+  renderHeaderAndGate();
+  renderOverallAndSubjectBanner();
   renderLessons();
   renderReport();
 }
 
-// Sự kiện giao diện
-document.getElementById("studentSelect").addEventListener("change", (e) => {
-  state.currentStudent = e.target.value;
+document.getElementById("studentForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const nameVal = document.getElementById("studentNameInput").value.trim();
+  const classVal = document.getElementById("studentClassInput").value.trim();
+  const errEl = document.getElementById("studentFormError");
+
+  if (!nameVal || !classVal) {
+    errEl.textContent = "Vui lòng nhập đầy đủ cả Họ và tên và Lớp.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  errEl.classList.add("hidden");
+  const key = makeStudentKey(nameVal, classVal);
+
+  if (!state.students[key]) {
+    state.students[key] = createEmptyStudentRecord(nameVal, classVal);
+  } else {
+    state.students[key].name = nameVal;
+    state.students[key].className = classVal;
+  }
+
+  state.activeStudentKey = key;
+  state.selectedReportStudentKey = key;
   saveState();
   renderAll();
+});
+
+document.getElementById("changeStudentBtn").addEventListener("click", () => {
+  const current = getActiveStudent();
+  if (current) {
+    document.getElementById("studentNameInput").value = current.name;
+    document.getElementById("studentClassInput").value = current.className;
+  }
+  document.getElementById("studentInfoSection").classList.remove("hidden");
 });
 
 document.getElementById("resetDemoBtn").addEventListener("click", () => {
   state = createDefaultState();
   saveState();
+  document.getElementById("studentNameInput").value = "";
+  document.getElementById("studentClassInput").value = "";
   renderAll();
 });
 
@@ -523,9 +757,13 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 
 document.getElementById("lessonList").addEventListener("change", (e) => {
   if (!e.target.matches('input[type="checkbox"]')) return;
+  const student = getActiveStudent();
+  if (!student) return;
+
   const courseId = e.target.dataset.courseId;
   const stepId = e.target.dataset.stepId;
-  const rec = state.records[state.currentStudent][courseId];
+  const rec = student.lessons[courseId];
+  rec.joined = true;
 
   if (e.target.checked) {
     if (!rec.completedSteps.includes(stepId)) rec.completedSteps.push(stepId);
@@ -535,26 +773,36 @@ document.getElementById("lessonList").addEventListener("change", (e) => {
   rec.updatedAt = new Date().toISOString();
 
   saveState();
-  renderOverallProgress();
+  renderOverallAndSubjectBanner();
   renderLessons();
   renderReport();
 });
 
 document.getElementById("lessonList").addEventListener("click", (e) => {
   const btn = e.target.closest(".start-quiz-btn");
-  if (!btn || btn.disabled) return;
+  if (!btn) return;
   openQuiz(btn.dataset.courseId);
 });
 
+document.getElementById("reportStudentSelect").addEventListener("change", (e) => {
+  state.selectedReportStudentKey = e.target.value;
+  saveState();
+  renderReport();
+});
+
+document.getElementById("exportSingleStudentBtn").addEventListener("click", () => {
+  const key = state.selectedReportStudentKey || state.activeStudentKey;
+  if (key) exportSingleStudentReport(key);
+});
+
+document.getElementById("reportTableBody").addEventListener("click", (e) => {
+  const btn = e.target.closest(".export-row-student-btn");
+  if (!btn) return;
+  exportSingleStudentReport(btn.dataset.studentKey);
+});
+
+document.getElementById("exportAllCsvBtn").addEventListener("click", exportAllCsv);
 document.getElementById("closeQuizBtn").addEventListener("click", closeQuiz);
 document.getElementById("submitQuizBtn").addEventListener("click", submitQuiz);
-document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
-document.getElementById("syncCloudBtn").addEventListener("click", () => {
-  if (!GOOGLE_APPS_SCRIPT_URL) {
-    alert("Hiện đang lưu cục bộ bằng localStorage. Để lưu tập trung lên Google Sheets, hãy gắn URL Google Apps Script vào biến GOOGLE_APPS_SCRIPT_URL ở đầu file app.js.");
-  } else {
-    alert(`Đã cấu hình endpoint: ${GOOGLE_APPS_SCRIPT_URL}`);
-  }
-});
 
 renderAll();
